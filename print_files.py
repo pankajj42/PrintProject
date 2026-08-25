@@ -4,6 +4,31 @@ import sys
 import argparse
 from pathspec import PathSpec
 
+# ---------------------- Default Exclusions ---------------------- #
+
+# Common lockfiles, binaries, media, assets, and non-text formats
+DEFAULT_EXCLUDES = {
+    # Lockfiles
+    "package-lock.json", 
+    "yarn.lock", 
+    "pnpm-lock.yaml", 
+    "poetry.lock", 
+    "Cargo.lock",
+}
+
+DEFAULT_EXCLUDE_EXTENSIONS = {
+    # Images
+    ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg", ".webp", ".ico", ".tiff", ".psd", ".ai",
+    # Audio & Video
+    ".mp3", ".wav", ".ogg", ".flac", ".mp4", ".avi", ".mov", ".mkv", ".webm",
+    # Documents & Archives
+    ".pdf", ".zip", ".tar", ".gz", ".7z", ".rar", ".exe", ".dll", ".so", ".dylib",
+    # Fonts
+    ".ttf", ".otf", ".woff", ".woff2", ".eot",
+    # Databases / Compiled / Binary
+    ".db", ".sqlite", ".sqlite3", ".pyc", ".pyo", ".pyd", ".class"
+}
+
 # ---------------------- Utility Functions ---------------------- #
 
 def is_hidden(path: str) -> bool:
@@ -37,7 +62,6 @@ def collect_gitignore_specs(paths: list[str]):
     for path in paths:
         if os.path.isdir(path):
             for root, dirs, files in os.walk(path):
-                # skip hidden directories entirely
                 if is_hidden(root):
                     continue
                 if ".gitignore" in files:
@@ -67,34 +91,46 @@ def is_ignored_by_gitignore(filepath: str, specs: dict[str, PathSpec]):
 
 # ---------------------- Filtering Logic ---------------------- #
 
-# Add common lockfiles, binaries, or large metadata files you want to skip by default
-DEFAULT_EXCLUDES = {
-    "package-lock.json", 
-    "yarn.lock", 
-    "pnpm-lock.yaml", 
-    "poetry.lock", 
-    "Cargo.lock"
-}
-
-def should_exclude(filepath: str, specs: dict[str, PathSpec], excludes: set[str]):
-    """Determine whether a file or folder should be excluded."""
+def is_content_excluded(filepath: str, excludes: set[str]) -> bool:
+    """Check if a file should be excluded based on DEFAULT_EXCLUDES, extensions, or CLI excludes."""
     filename = os.path.basename(filepath)
+    _, ext = os.path.splitext(filename)
 
-    # Explicit excludes (exact filename match or path match)
+    # Explicit CLI excludes or default filename match
     if filename in excludes or filepath in excludes or filename in DEFAULT_EXCLUDES:
         return True
 
-    # Ignore hidden files/folders
-    if filename.startswith(".") or is_hidden(filepath):
-        return True
-
-    # Ignore per .gitignore
-    if is_ignored_by_gitignore(filepath, specs):
+    # Exclude non-text/media/asset extensions by default
+    if ext.lower() in DEFAULT_EXCLUDE_EXTENSIONS:
         return True
 
     return False
 
-# ---------------------- File Operations ---------------------- #
+def collect_all_files(input_paths: list[str], specs: dict[str, PathSpec]):
+    """Collect all non-hidden, non-gitignored files for tree listing and content generation."""
+    collected_files = []
+
+    for path in input_paths:
+        if is_hidden(path) or is_ignored_by_gitignore(path, specs):
+            continue
+
+        if os.path.isfile(path):
+            collected_files.append(path)
+        elif os.path.isdir(path):
+            for root, dirs, files in os.walk(path):
+                # Filter out hidden directories in-place
+                dirs[:] = [d for d in dirs if not d.startswith(".")]
+
+                for name in files:
+                    filepath = os.path.join(root, name)
+                    if not is_hidden(filepath) and not is_ignored_by_gitignore(filepath, specs):
+                        collected_files.append(filepath)
+        else:
+            print(f"[Warning] Skipping invalid path: {path}", file=sys.stderr)
+
+    return sorted(list(set(collected_files)))
+
+# ---------------------- Output Formatting ---------------------- #
 
 def read_file(filepath: str):
     """Read file contents safely."""
@@ -104,56 +140,53 @@ def read_file(filepath: str):
     except Exception as e:
         return f"[Error reading file: {e}]"
 
-def process_file(filepath: str, specs: dict[str, PathSpec], excludes: set[str], output_lines: list[str]):
-    """Add formatted file contents to output list."""
-    if should_exclude(filepath, specs, excludes):
-        return
-    output_lines.append(filepath)
-    output_lines.append(read_file(filepath))
-    output_lines.append("--- END OF FILE ---\n")
-
-def process_folder(folder: str, specs: dict[str, PathSpec], excludes: set[str], output_lines: list[str]):
-    """Recursively process all files in a folder."""
-    for root, dirs, files in os.walk(folder):
-        # Skip hidden directories
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
-        for name in files:
-            filepath = os.path.join(root, name)
-            if not should_exclude(filepath, specs, excludes):
-                process_file(filepath, specs, excludes, output_lines)
-
-# ---------------------- Main Entry Point ---------------------- #
-
 def main():
     parser = argparse.ArgumentParser(
-        description="Print or save contents of files/folders, respecting .gitignore and hidden files, with optional exclusions."
+        description="Print project structure and file contents into a single stream, respecting .gitignore and ignoring media/binary assets."
     )
     parser.add_argument("paths", nargs="+", help="Files or folders to include")
-    parser.add_argument("--exclude", "-x", nargs="*", default=[], help="Files or folders to exclude explicitly")
+    parser.add_argument("--exclude", "-x", nargs="*", default=[], help="Files or folders to exclude explicitly from dumping contents")
     parser.add_argument("--output", "-o", help="Path to output file (default: print to stdout)")
     args = parser.parse_args()
 
     input_paths = [os.path.abspath(p) for p in args.paths]
-    excludes = {os.path.abspath(e) for e in args.exclude}
-    exclude_filenames = {os.path.basename(e) for e in args.exclude}
-
-    # Combine both full paths & filenames in exclude set
-    all_excludes = excludes.union(exclude_filenames)
+    cli_excludes = {os.path.abspath(e) for e in args.exclude}.union({os.path.basename(e) for e in args.exclude})
 
     specs = collect_gitignore_specs(input_paths)
+    all_files = collect_all_files(input_paths, specs)
+
     output_lines = []
 
-    for path in input_paths:
-        if should_exclude(path, specs, all_excludes):
-            continue
-        if os.path.isfile(path):
-            process_file(path, specs, all_excludes, output_lines)
-        elif os.path.isdir(path):
-            process_folder(path, specs, all_excludes, output_lines)
+    # --- Phase 1: Project Tree Listing ---
+    output_lines.append("==========================================")
+    output_lines.append("PROJECT FILE STRUCTURE")
+    output_lines.append("==========================================")
+    
+    for filepath in all_files:
+        rel_path = os.path.relpath(filepath, os.getcwd())
+        if is_content_excluded(filepath, cli_excludes):
+            output_lines.append(f"{rel_path} *")
         else:
-            print(f"[Warning] Skipping invalid path: {path}", file=sys.stderr)
+            output_lines.append(f"{rel_path}")
+
+    output_lines.append("\n* - excluded file - contents not printed below\n")
+
+    # --- Phase 2: Dump File Contents ---
+    output_lines.append("==========================================")
+    output_lines.append("FILE CONTENTS")
+    output_lines.append("==========================================")
+
+    for filepath in all_files:
+        if is_content_excluded(filepath, cli_excludes):
+            continue
+        
+        rel_path = os.path.relpath(filepath, os.getcwd())
+        output_lines.append(f"\n--- FILE: {rel_path} ---")
+        output_lines.append(read_file(filepath))
+        output_lines.append("--- END OF FILE ---")
 
     output_text = "\n".join(output_lines)
+
     if args.output:
         try:
             with open(args.output, "w", encoding="utf-8") as f:
@@ -161,8 +194,8 @@ def main():
             print(f"[✓] Output written to {args.output}")
         except Exception as e:
             print(f"[Error] Failed to write output: {e}", file=sys.stderr)
-    else:
-        print(output_text)
+        else:
+            print(output_text)
 
 if __name__ == "__main__":
     main()

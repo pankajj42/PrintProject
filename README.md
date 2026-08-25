@@ -1,77 +1,42 @@
 # Print Files Utility
 
-This Python script is a utility tool designed to print or save the contents of specified files and folders to the console or a file. It intelligently respects `.gitignore` rules, excludes hidden files and directories, and allows for custom exclusions.
+A lightweight Python script designed to aggregate an entire codebase into a single formatted text file or console stream. This tool is built specifically to make sharing context-rich project codebases with AI agents easy, concise, and structured.
 
-## Features
+## Key Features
 
-- **Respects .gitignore**: Automatically loads and applies `.gitignore` patterns from the current directory and subdirectories.
-- **Excludes Hidden Files**: Skips files and directories that start with a dot (`.`).
-- **Custom Exclusions**: Allows specifying additional files or folders to exclude.
-- **Output Options**: Print to console or save to a file.
-- **Recursive Folder Processing**: Processes all files in specified folders recursively.
+- **Project Tree Overview**: Generates an `ls -R` style manifest at the very top of the output, displaying all tracked project files.
+- **Respects `.gitignore`**: Dynamically compiles `.gitignore` rules in real time to filter out untracked files and build directories.
+- **Automated Asset Filtering**: Excludes binary media and non-text assets (images, video, audio, PDFs, archives, compiled binaries, fonts) from the content dump automatically.
+- **Excluded File Indicators**: Files omitted by default rules or custom command-line options are marked with an asterisk (`*`) in the directory overview manifest.
+- **Custom Exclusions**: Supports passing custom filenames or directory paths to skip at execution time.
+- **Hidden File Protection**: Automatically ignores dotfiles and hidden folders (e.g., `.git`, `.env`, `.vscode`).
+
+---
 
 ## Requirements
 
-- Python 3.x
-- `pathspec` library (install via `pip install pathspec`)
+- **Python**: Version 3.10 or higher
+- **Dependencies**: [`pathspec`](https://pypi.org/project/pathspec/)
 
-## Usage
-
+Install missing dependencies via `pip`:
 ```bash
-python print_files.py [paths] [--exclude exclusions] [--output file]
+pip install pathspec
 ```
 
-### Arguments
+---
 
-- `paths`: One or more files or folders to process. Required.
-- `--exclude` or `-x`: Optional. List of files or folders to exclude explicitly. Can be filenames or full paths.
-- `--output` or `-o`: Optional. Path to the output file. If not specified, output is printed to the console.
-
-### Examples
-
-1. **Print contents of a single file:**
+## Examples
+1. Dump current directory to console:
    ```bash
-   python print_files.py myfile.txt
+   python print_files.py .
    ```
+2. Dump directory into a output text file:
 
-2. **Print contents of all files in a folder:**
    ```bash
-   python print_files.py myfolder/
+   python print_files.py . -o prompt_context.txt
    ```
+3. Exclude specific folders or files dynamically:
 
-3. **Print contents of multiple files and folders, excluding specific files:**
    ```bash
-   python print_files.py file1.txt file2.txt myfolder/ --exclude temp.txt logs/
+   python print_files.py . -x test/ docs/ -o project_summary.txt
    ```
-
-4. **Save output to a file:**
-   ```bash
-   python print_files.py myfolder/ --output output.txt
-   ```
-
-5. **Combine exclusions and output:**
-   ```bash
-   python print_files.py . --exclude node_modules/ .git/ --output project_contents.txt
-   ```
-
-## Output Format
-
-The output lists each file's path, followed by its contents, separated by `--- END OF FILE ---` markers.
-
-Example output:
-```
-path/to/file1.txt
-Contents of file1.txt
---- END OF FILE ---
-
-path/to/file2.txt
-Contents of file2.txt
---- END OF FILE ---
-```
-
-## Notes
-
-- The script uses UTF-8 encoding for reading files and handles errors gracefully.
-- Hidden directories (starting with `.`) are skipped entirely during traversal.
-- If a `.gitignore` file cannot be read, a warning is printed, but processing continues.
-- Exclusions can be specified as exact filenames or full paths.
