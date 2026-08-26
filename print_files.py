@@ -130,7 +130,7 @@ def collect_all_files(input_paths: list[str], specs: dict[str, PathSpec]):
 
     return sorted(list(set(collected_files)))
 
-# ---------------------- Output Formatting ---------------------- #
+# ---------------------- File Operations ---------------------- #
 
 def read_file(filepath: str):
     """Read file contents safely."""
@@ -139,6 +139,8 @@ def read_file(filepath: str):
             return f.read()
     except Exception as e:
         return f"[Error reading file: {e}]"
+
+# ---------------------- Main Entry Point ---------------------- #
 
 def main():
     parser = argparse.ArgumentParser(
@@ -187,15 +189,16 @@ def main():
 
     output_text = "\n".join(output_lines)
 
+    # --- Output Handling ---
     if args.output:
         try:
             with open(args.output, "w", encoding="utf-8") as f:
                 f.write(output_text)
-            print(f"[✓] Output written to {args.output}")
+            print(f"[✓] Output successfully written to {args.output}")
         except Exception as e:
             print(f"[Error] Failed to write output: {e}", file=sys.stderr)
-        else:
-            print(output_text)
+    else:
+        print(output_text)
 
 if __name__ == "__main__":
     main()
